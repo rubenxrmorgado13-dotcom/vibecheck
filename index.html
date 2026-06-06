@@ -1,0 +1,904 @@
+
+html_content = '''<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>VibeCheck — Como está o mundo agora?</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        :root {
+            --bg: #0a0a0f;
+            --bg-card: #12121a;
+            --bg-hover: #1a1a2e;
+            --border: rgba(255,255,255,0.06);
+            --text: #f8fafc;
+            --text-muted: #64748b;
+            --accent: #6366f1;
+            --accent-glow: rgba(99,102,241,0.3);
+            --happy: #fbbf24;
+            --excited: #a78bfa;
+            --calm: #34d399;
+            --sad: #60a5fa;
+            --anxious: #f87171;
+            --angry: #fb923c;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .app-container {
+            max-width: 100%;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        /* Header */
+        .header {
+            padding: 16px 20px 12px;
+            background: rgba(10,10,15,0.95);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border);
+            z-index: 1000;
+            position: relative;
+        }
+
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .logo {
+            font-size: 22px;
+            font-weight: 900;
+            background: linear-gradient(135deg, #6366f1, #d946ef, #f59e0b);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .live-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--calm);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--calm);
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+            box-shadow: 0 0 10px var(--calm);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(1.3); }
+        }
+
+        .stats-bar {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        .stats-bar::-webkit-scrollbar { display: none; }
+
+        .stat-pill {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 14px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .stat-pill:hover {
+            background: var(--bg-hover);
+            transform: translateY(-1px);
+        }
+
+        .stat-pill.active {
+            border-color: var(--accent);
+            background: rgba(99,102,241,0.15);
+        }
+
+        .stat-pill .emoji { font-size: 16px; }
+        .stat-pill .count { color: var(--text-muted); font-size: 11px; }
+
+        /* Map */
+        #map {
+            flex: 1;
+            background: var(--bg);
+            z-index: 1;
+        }
+
+        .leaflet-container {
+            background: #0a0a0f !important;
+        }
+
+        .leaflet-tile {
+            filter: brightness(0.15) contrast(1.2) saturate(0.3) !important;
+        }
+
+        .leaflet-control-zoom {
+            border: none !important;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5) !important;
+        }
+
+        .leaflet-control-zoom a {
+            background: var(--bg-card) !important;
+            color: var(--text) !important;
+            border: 1px solid var(--border) !important;
+            width: 36px !important;
+            height: 36px !important;
+            line-height: 36px !important;
+            font-size: 18px !important;
+            border-radius: 10px !important;
+        }
+
+        .leaflet-control-zoom a:hover {
+            background: var(--bg-hover) !important;
+        }
+
+        /* Custom Markers */
+        .vibe-marker {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            animation: markerPop 0.5s ease forwards;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            border: 2px solid rgba(255,255,255,0.2);
+        }
+
+        @keyframes markerPop {
+            from { transform: scale(0); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        .vibe-marker:hover {
+            transform: scale(1.3) !important;
+            z-index: 1000 !important;
+        }
+
+        .vibe-marker.happy { background: rgba(251,191,36,0.2); border-color: var(--happy); }
+        .vibe-marker.excited { background: rgba(167,139,250,0.2); border-color: var(--excited); }
+        .vibe-marker.calm { background: rgba(52,211,153,0.2); border-color: var(--calm); }
+        .vibe-marker.sad { background: rgba(96,165,250,0.2); border-color: var(--sad); }
+        .vibe-marker.anxious { background: rgba(248,113,113,0.2); border-color: var(--anxious); }
+        .vibe-marker.angry { background: rgba(251,146,60,0.2); border-color: var(--angry); }
+
+        /* Popup */
+        .vibe-popup {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px;
+            min-width: 220px;
+            max-width: 280px;
+            color: var(--text);
+            font-family: 'Inter', sans-serif;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+
+        .vibe-popup .popup-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .vibe-popup .popup-emoji {
+            font-size: 28px;
+        }
+
+        .vibe-popup .popup-vibe-name {
+            font-size: 14px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .vibe-popup .popup-text {
+            font-size: 15px;
+            line-height: 1.5;
+            margin-bottom: 10px;
+            word-wrap: break-word;
+        }
+
+        .vibe-popup .popup-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .leaflet-popup-content-wrapper {
+            background: transparent !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
+        }
+
+        .leaflet-popup-content {
+            margin: 0 !important;
+        }
+
+        .leaflet-popup-tip {
+            background: var(--bg-card) !important;
+            border: 1px solid var(--border) !important;
+        }
+
+        /* FAB */
+        .fab {
+            position: fixed;
+            bottom: 100px;
+            right: 20px;
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #6366f1, #d946ef);
+            border: none;
+            color: white;
+            font-size: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 8px 40px rgba(99,102,241,0.4);
+            transition: all 0.3s ease;
+            z-index: 999;
+            animation: fabPulse 3s infinite;
+        }
+
+        @keyframes fabPulse {
+            0%, 100% { box-shadow: 0 8px 40px rgba(99,102,241,0.4); }
+            50% { box-shadow: 0 8px 50px rgba(99,102,241,0.6); }
+        }
+
+        .fab:hover {
+            transform: scale(1.1) rotate(90deg);
+        }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(12px);
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            z-index: 2000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal-content {
+            background: var(--bg-card);
+            width: 100%;
+            max-width: 480px;
+            border-radius: 28px 28px 0 0;
+            padding: 28px 24px 40px;
+            transform: translateY(100%);
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            border-top: 1px solid var(--border);
+        }
+
+        .modal-overlay.active .modal-content {
+            transform: translateY(0);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .modal-title {
+            font-size: 24px;
+            font-weight: 800;
+        }
+
+        .modal-close {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: var(--bg-hover);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 20px;
+            transition: all 0.2s ease;
+        }
+
+        .modal-close:hover {
+            background: var(--border);
+            color: var(--text);
+        }
+
+        /* Vibe Selector */
+        .vibe-selector {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .vibe-option {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            padding: 16px 8px;
+            background: var(--bg-hover);
+            border: 2px solid transparent;
+            border-radius: 16px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .vibe-option:hover {
+            transform: translateY(-2px);
+            background: rgba(255,255,255,0.05);
+        }
+
+        .vibe-option.selected {
+            border-color: var(--accent);
+            background: rgba(99,102,241,0.15);
+            box-shadow: 0 0 30px var(--accent-glow);
+        }
+
+        .vibe-option .vibe-emoji {
+            font-size: 32px;
+            transition: transform 0.3s ease;
+        }
+
+        .vibe-option.selected .vibe-emoji {
+            transform: scale(1.2);
+        }
+
+        .vibe-option .vibe-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .vibe-option.selected .vibe-label {
+            color: var(--text);
+        }
+
+        /* Text Input */
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        .input-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .input-group textarea {
+            width: 100%;
+            padding: 16px;
+            background: var(--bg-hover);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            color: var(--text);
+            font-size: 16px;
+            font-family: inherit;
+            resize: none;
+            outline: none;
+            transition: all 0.3s ease;
+            height: 100px;
+        }
+
+        .input-group textarea:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 4px var(--accent-glow);
+        }
+
+        .char-count {
+            text-align: right;
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 6px;
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 18px;
+            background: linear-gradient(135deg, #6366f1, #d946ef);
+            border: none;
+            border-radius: 16px;
+            color: white;
+            font-size: 17px;
+            font-weight: 800;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: inherit;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn-submit:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 40px rgba(99,102,241,0.4);
+        }
+
+        .btn-submit:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            padding: 14px 24px;
+            border-radius: 14px;
+            font-size: 14px;
+            font-weight: 600;
+            z-index: 3000;
+            opacity: 0;
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+
+        /* Bottom Info */
+        .bottom-info {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(18,18,26,0.9);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-size: 12px;
+            color: var(--text-muted);
+            z-index: 998;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .bottom-info .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--accent);
+            animation: pulse 2s infinite;
+        }
+
+        /* Responsive */
+        @media (min-width: 768px) {
+            .app-container {
+                max-width: 480px;
+                margin: 0 auto;
+                box-shadow: 0 0 80px rgba(99,102,241,0.1);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-top">
+                <div class="logo">VibeCheck</div>
+                <div class="live-badge">
+                    <div class="live-dot"></div>
+                    <span>Ao Vivo</span>
+                </div>
+            </div>
+            <div class="stats-bar">
+                <div class="stat-pill active" onclick="filterVibes('all')">
+                    <span class="emoji">🌍</span>
+                    <span>Todos</span>
+                    <span class="count" id="countAll">0</span>
+                </div>
+                <div class="stat-pill" onclick="filterVibes('happy')">
+                    <span class="emoji">😊</span>
+                    <span class="count" id="countHappy">0</span>
+                </div>
+                <div class="stat-pill" onclick="filterVibes('excited')">
+                    <span class="emoji">🤩</span>
+                    <span class="count" id="countExcited">0</span>
+                </div>
+                <div class="stat-pill" onclick="filterVibes('calm')">
+                    <span class="emoji">😌</span>
+                    <span class="count" id="countCalm">0</span>
+                </div>
+                <div class="stat-pill" onclick="filterVibes('sad')">
+                    <span class="emoji">😢</span>
+                    <span class="count" id="countSad">0</span>
+                </div>
+                <div class="stat-pill" onclick="filterVibes('anxious')">
+                    <span class="emoji">😰</span>
+                    <span class="count" id="countAnxious">0</span>
+                </div>
+                <div class="stat-pill" onclick="filterVibes('angry')">
+                    <span class="emoji">😤</span>
+                    <span class="count" id="countAngry">0</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Map -->
+        <div id="map"></div>
+
+        <!-- FAB -->
+        <button class="fab" onclick="openModal()">+</button>
+
+        <!-- Bottom Info -->
+        <div class="bottom-info">
+            <div class="dot"></div>
+            <span id="totalVibes">0 vibes no mundo agora</span>
+        </div>
+
+        <!-- Modal -->
+        <div class="modal-overlay" id="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <span class="modal-title">Como estás?</span>
+                    <button class="modal-close" onclick="closeModal()">✕</button>
+                </div>
+
+                <div class="vibe-selector">
+                    <div class="vibe-option" data-vibe="happy" onclick="selectVibe(this)">
+                        <span class="vibe-emoji">😊</span>
+                        <span class="vibe-label">Feliz</span>
+                    </div>
+                    <div class="vibe-option" data-vibe="excited" onclick="selectVibe(this)">
+                        <span class="vibe-emoji">🤩</span>
+                        <span class="vibe-label">Animado</span>
+                    </div>
+                    <div class="vibe-option" data-vibe="calm" onclick="selectVibe(this)">
+                        <span class="vibe-emoji">😌</span>
+                        <span class="vibe-label">Calmo</span>
+                    </div>
+                    <div class="vibe-option" data-vibe="sad" onclick="selectVibe(this)">
+                        <span class="vibe-emoji">😢</span>
+                        <span class="vibe-label">Triste</span>
+                    </div>
+                    <div class="vibe-option" data-vibe="anxious" onclick="selectVibe(this)">
+                        <span class="vibe-emoji">😰</span>
+                        <span class="vibe-label">Ansioso</span>
+                    </div>
+                    <div class="vibe-option" data-vibe="angry" onclick="selectVibe(this)">
+                        <span class="vibe-emoji">😤</span>
+                        <span class="vibe-label">Irritado</span>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label>Uma frase sobre como te sentes (opcional)</label>
+                    <textarea id="vibeText" placeholder="Ex: Finalmente consegui aquele emprego!" maxlength="100" oninput="updateCharCount()"></textarea>
+                    <div class="char-count"><span id="charCount">0</span>/100</div>
+                </div>
+
+                <button class="btn-submit" id="submitBtn" onclick="submitVibe()" disabled>
+                    Partilhar Vibe
+                </button>
+            </div>
+        </div>
+
+        <!-- Toast -->
+        <div class="toast" id="toast">
+            <span id="toastEmoji">✨</span>
+            <span id="toastText">Vibe partilhada!</span>
+        </div>
+    </div>
+
+    <script>
+        // ===== DATA =====
+        const vibeConfig = {
+            happy: { emoji: '😊', color: '#fbbf24', name: 'Feliz' },
+            excited: { emoji: '🤩', color: '#a78bfa', name: 'Animado' },
+            calm: { emoji: '😌', color: '#34d399', name: 'Calmo' },
+            sad: { emoji: '😢', color: '#60a5fa', name: 'Triste' },
+            anxious: { emoji: '😰', color: '#f87171', name: 'Ansioso' },
+            angry: { emoji: '😤', color: '#fb923c', name: 'Irritado' }
+        };
+
+        // Demo data — vibes de todo o mundo
+        const demoVibes = [
+            { id: 1, vibe: 'happy', text: 'Dia lindo em Lisboa! ☀️', lat: 38.72, lng: -9.14, time: '2 min', country: 'Portugal' },
+            { id: 2, vibe: 'excited', text: 'Vou ser pai! 🎉', lat: 40.71, lng: -74.01, time: '5 min', country: 'EUA' },
+            { id: 3, vibe: 'sad', text: 'Perdi meu gato hoje...', lat: 51.51, lng: -0.13, time: '1 min', country: 'Reino Unido' },
+            { id: 4, vibe: 'anxious', text: 'Prova amanhã e não estudei nada', lat: 35.68, lng: 139.69, time: '3 min', country: 'Japão' },
+            { id: 5, vibe: 'calm', text: 'Meditação de manhã mudou tudo', lat: -23.55, lng: -46.63, time: '7 min', country: 'Brasil' },
+            { id: 6, vibe: 'angry', text: 'O trânsito tá impossível', lat: 19.43, lng: -99.13, time: '4 min', country: 'México' },
+            { id: 7, vibe: 'happy', text: 'Promovido! 🚀', lat: 48.86, lng: 2.35, time: '10 min', country: 'França' },
+            { id: 8, vibe: 'excited', text: 'Viagem para Bali confirmada!', lat: -33.87, lng: 151.21, time: '6 min', country: 'Austrália' },
+            { id: 9, vibe: 'sad', text: 'Saudades da minha avó', lat: 52.52, lng: 13.41, time: '2 min', country: 'Alemanha' },
+            { id: 10, vibe: 'calm', text: 'Chuva + café + livro = perfeito', lat: 59.91, lng: 10.75, time: '8 min', country: 'Noruega' },
+            { id: 11, vibe: 'anxious', text: 'Entrevista de emprego em 1h', lat: 37.57, lng: 126.98, time: '1 min', country: 'Coreia do Sul' },
+            { id: 12, vibe: 'happy', text: 'Caso com ela semana que vem! 💍', lat: 28.61, lng: 77.21, time: '12 min', country: 'Índia' },
+            { id: 13, vibe: 'angry', text: 'Chefe mandou refazer tudo', lat: 55.76, lng: 37.62, time: '3 min', country: 'Rússia' },
+            { id: 14, vibe: 'excited', text: 'Primeiro dia na universidade!', lat: 1.35, lng: 103.82, time: '9 min', country: 'Singapura' },
+            { id: 15, vibe: 'calm', text: 'Pôr do sol na praia, nada melhor', lat: -33.92, lng: 18.42, time: '15 min', country: 'África do Sul' },
+            { id: 16, vibe: 'sad', text: 'Terminamos depois de 3 anos', lat: 41.90, lng: 12.50, time: '5 min', country: 'Itália' },
+            { id: 17, vibe: 'happy', text: 'Ganhei na loteria! (só 10€ mas conta)', lat: 52.37, lng: 4.90, time: '20 min', country: 'Holanda' },
+            { id: 18, vibe: 'anxious', text: 'Voo atrasado, vou perder a conexão', lat: 25.20, lng: 55.27, time: '2 min', country: 'Dubai' },
+            { id: 19, vibe: 'excited', text: 'Meu time ganhou o campeonato!', lat: -34.60, lng: -58.38, time: '11 min', country: 'Argentina' },
+            { id: 20, vibe: 'calm', text: 'Yoga ao amanhecer no Himalaia', lat: 27.72, lng: 85.32, time: '30 min', country: 'Nepal' },
+            { id: 21, vibe: 'angry', text: 'Internet caiu no meio da reunião', lat: 39.90, lng: 116.41, time: '1 min', country: 'China' },
+            { id: 22, vibe: 'happy', text: 'Filho deu os primeiros passos! 👶', lat: 45.50, lng: -73.57, time: '14 min', country: 'Canadá' },
+            { id: 23, vibe: 'sad', text: 'Amigo de infância mudou de país', lat: 60.17, lng: 24.94, time: '8 min', country: 'Finlândia' },
+            { id: 24, vibe: 'excited', text: 'Lançando meu primeiro app hoje!', lat: 37.98, lng: 23.73, time: '25 min', country: 'Grécia' },
+            { id: 25, vibe: 'anxious', text: 'Resultados dos exames saem hoje', lat: 30.04, lng: 31.24, time: '6 min', country: 'Egito' },
+        ];
+
+        let allVibes = [...demoVibes];
+        let currentFilter = 'all';
+        let selectedVibe = null;
+        let map;
+        let markers = [];
+
+        // ===== INIT MAP =====
+        function initMap() {
+            map = L.map('map', {
+                zoomControl: false,
+                attributionControl: false
+            }).setView([20, 0], 2);
+
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                maxZoom: 19,
+                subdomains: 'abcd'
+            }).addTo(map);
+
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+            renderVibes();
+            updateStats();
+        }
+
+        // ===== RENDER VIBES =====
+        function renderVibes() {
+            // Clear existing markers
+            markers.forEach(m => map.removeLayer(m));
+            markers = [];
+
+            const vibesToShow = currentFilter === 'all' 
+                ? allVibes 
+                : allVibes.filter(v => v.vibe === currentFilter);
+
+            vibesToShow.forEach((vibe, index) => {
+                setTimeout(() => {
+                    const config = vibeConfig[vibe.vibe];
+                    const icon = L.divIcon({
+                        className: 'custom-marker',
+                        html: `<div class="vibe-marker ${vibe.vibe}">${config.emoji}</div>`,
+                        iconSize: [40, 40],
+                        iconAnchor: [20, 20]
+                    });
+
+                    const marker = L.marker([vibe.lat, vibe.lng], { icon }).addTo(map);
+                    
+                    const popupContent = `
+                        <div class="vibe-popup">
+                            <div class="popup-header">
+                                <span class="popup-emoji">${config.emoji}</span>
+                                <span class="popup-vibe-name" style="color:${config.color}">${config.name}</span>
+                            </div>
+                            <div class="popup-text">${vibe.text}</div>
+                            <div class="popup-meta">
+                                <span>📍 ${vibe.country}</span>
+                                <span>⏰ ${vibe.time}</span>
+                            </div>
+                        </div>
+                    `;
+
+                    marker.bindPopup(popupContent, {
+                        closeButton: false,
+                        offset: [0, -10]
+                    });
+
+                    markers.push(marker);
+                }, index * 50);
+            });
+        }
+
+        // ===== UPDATE STATS =====
+        function updateStats() {
+            const counts = {};
+            allVibes.forEach(v => {
+                counts[v.vibe] = (counts[v.vibe] || 0) + 1;
+            });
+
+            document.getElementById('countAll').textContent = allVibes.length;
+            document.getElementById('countHappy').textContent = counts.happy || 0;
+            document.getElementById('countExcited').textContent = counts.excited || 0;
+            document.getElementById('countCalm').textContent = counts.calm || 0;
+            document.getElementById('countSad').textContent = counts.sad || 0;
+            document.getElementById('countAnxious').textContent = counts.anxious || 0;
+            document.getElementById('countAngry').textContent = counts.angry || 0;
+            document.getElementById('totalVibes').textContent = `${allVibes.length} vibes no mundo agora`;
+        }
+
+        // ===== FILTER =====
+        function filterVibes(type) {
+            currentFilter = type;
+            
+            document.querySelectorAll('.stat-pill').forEach(pill => {
+                pill.classList.remove('active');
+            });
+            event.currentTarget.classList.add('active');
+            
+            renderVibes();
+        }
+
+        // ===== MODAL =====
+        function openModal() {
+            document.getElementById('modal').classList.add('active');
+            selectedVibe = null;
+            document.querySelectorAll('.vibe-option').forEach(o => o.classList.remove('selected'));
+            document.getElementById('vibeText').value = '';
+            updateCharCount();
+            updateSubmitButton();
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.remove('active');
+        }
+
+        document.getElementById('modal').addEventListener('click', (e) => {
+            if (e.target === e.currentTarget) closeModal();
+        });
+
+        // ===== VIBE SELECTION =====
+        function selectVibe(element) {
+            document.querySelectorAll('.vibe-option').forEach(o => o.classList.remove('selected'));
+            element.classList.add('selected');
+            selectedVibe = element.dataset.vibe;
+            updateSubmitButton();
+        }
+
+        // ===== CHAR COUNT =====
+        function updateCharCount() {
+            const count = document.getElementById('vibeText').value.length;
+            document.getElementById('charCount').textContent = count;
+        }
+
+        function updateSubmitButton() {
+            document.getElementById('submitBtn').disabled = !selectedVibe;
+        }
+
+        // ===== SUBMIT VIBE =====
+        function submitVibe() {
+            if (!selectedVibe) return;
+
+            const text = document.getElementById('vibeText').value || vibeConfig[selectedVibe].name;
+            
+            // Get random position near center of map or use geolocation
+            const center = map.getCenter();
+            const randomLat = center.lat + (Math.random() - 0.5) * 20;
+            const randomLng = center.lng + (Math.random() - 0.5) * 40;
+
+            const newVibe = {
+                id: allVibes.length + 1,
+                vibe: selectedVibe,
+                text: text,
+                lat: randomLat,
+                lng: randomLng,
+                time: 'Agora',
+                country: 'A tua localização'
+            };
+
+            allVibes.unshift(newVibe);
+            
+            closeModal();
+            renderVibes();
+            updateStats();
+            showToast('✨', 'A tua vibe está no mapa!');
+            
+            // Fly to new vibe
+            setTimeout(() => {
+                map.flyTo([randomLat, randomLng], 5, { duration: 1.5 });
+            }, 300);
+        }
+
+        // ===== TOAST =====
+        function showToast(emoji, text) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastEmoji').textContent = emoji;
+            document.getElementById('toastText').textContent = text;
+            toast.classList.add('show');
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // ===== KEYBOARD =====
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeModal();
+        });
+
+        // ===== INIT =====
+        window.addEventListener('load', initMap);
+    </script>
+</body>
+</html>'''
+
+with open('/mnt/agents/output/index.html', 'w', encoding='utf-8') as f:
+    f.write(html_content)
+
+print("✅ VibeCheck criado com sucesso!")
+print(f"📁 Tamanho: {len(html_content)} caracteres")
+print(f"🌍 {25} vibes demo de todo o mundo")
